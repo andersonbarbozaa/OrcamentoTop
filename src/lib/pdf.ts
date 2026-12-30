@@ -304,101 +304,108 @@ export async function generateQuotePDF(quote: Quote, company: CompanySettings): 
 }
 
 /**
- * Generates an A4 Service Order (OS) PDF for production — strictly NO financial values!
+ * Generates a framed Half-A4 Service Order (OS) PDF for production — strictly NO financial values!
  */
 export async function generateServiceOrderPDF(
   os: ServiceOrder,
   company: CompanySettings
 ): Promise<void> {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const margin = 14;
-  let y = 14;
+  const pageWidth = doc.internal.pageSize.getWidth(); // 210mm
+  const boxX = 12;
+  const boxY = 10;
+  const boxW = pageWidth - boxX * 2; // 186mm
+  const boxH = 134; // Meia folha A4 (A4 height = 297mm, half = 148.5mm)
 
-  // Header
+  // Outer Frame ("Quadro em meia folha A4")
+  doc.setDrawColor(51, 65, 85);
+  doc.setLineWidth(0.5);
+  doc.roundedRect(boxX, boxY, boxW, boxH, 2.5, 2.5, 'S');
+
+  // Header inside frame
+  const headerH = 22;
   doc.setFillColor(15, 23, 42);
-  doc.rect(0, 0, pageWidth, 30, 'F');
+  doc.rect(boxX, boxY, boxW, headerH, 'F');
 
-  let textStartX = margin;
+  let textStartX = boxX + 4;
   if (company.logo_url) {
     const logoData = await loadImageAsDataUrl(company.logo_url);
     if (logoData) {
       try {
-        doc.addImage(logoData, 'PNG', margin, 5, 20, 20);
-        textStartX = margin + 24;
+        doc.addImage(logoData, 'PNG', boxX + 3.5, boxY + 3, 16, 16);
+        textStartX = boxX + 22;
       } catch {
         // ignore invalid logo
       }
     }
   }
 
+  // Company Name & OS Title
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text(company.os_pdf_title || 'ORDEM DE SERVIÇO / PRODUÇÃO', textStartX, 12);
+  doc.setFontSize(11);
+  doc.text(company.os_pdf_title || 'ORDEM DE SERVIÇO', textStartX, boxY + 9);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(203, 213, 225);
-  doc.text(company.name || 'Comunicação Visual', textStartX, 18);
+  doc.text(company.name || 'Comunicação Visual', textStartX, boxY + 15);
   if (company.whatsapp || company.phone) {
-    doc.text(
-      `Contato Produção: ${company.whatsapp || company.phone}`,
-      textStartX,
-      23.5
-    );
+    doc.setFontSize(7.5);
+    doc.text(`Tel/Whats: ${company.whatsapp || company.phone}`, textStartX, boxY + 19.5);
   }
 
   // OS Code on Right
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  doc.setTextColor(251, 191, 36); // amber-400
-  doc.text(os.os_code, pageWidth - margin, 12, { align: 'right' });
+  doc.setFontSize(13);
+  doc.setTextColor(251, 191, 36);
+  doc.text(os.os_code, boxX + boxW - 4, boxY + 9.5, { align: 'right' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(7.5);
   doc.setTextColor(226, 232, 240);
-  doc.text(`Ref. Orçamento: ${os.quote_code || '-'}`, pageWidth - margin, 18.5, { align: 'right' });
-  doc.text(`Status: ${os.status}`, pageWidth - margin, 24, { align: 'right' });
+  doc.text(`Orç: ${os.quote_code || '-'} | ${os.status}`, boxX + boxW - 4, boxY + 15, {
+    align: 'right',
+  });
+  if (os.due_date) {
+    doc.text(`Entrega: ${formatDateBR(os.due_date)}`, boxX + boxW - 4, boxY + 19.5, {
+      align: 'right',
+    });
+  }
 
-  y = 38;
-
-  // Client / Due Date box
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(margin, y, pageWidth - margin * 2, 16, 2, 2, 'FD');
+  // Client Strip
+  let y = boxY + headerH + 3;
+  doc.setFillColor(241, 245, 249);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(boxX + 3, y, boxW - 6, 11, 1.5, 1.5, 'FD');
 
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.text(`Cliente: ${os.client_name || 'Cliente Avulso'}`, margin + 4, y + 6.5);
+  doc.setFontSize(9.5);
+  doc.text(`CLIENTE: ${os.client_name || 'Cliente Avulso'}`, boxX + 6, y + 7);
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  const subParts: string[] = [];
-  if (os.due_date) subParts.push(`Entrega Prevista: ${formatDateBR(os.due_date)}`);
   if (company.os_pdf_show_client_contact && company.address) {
-    subParts.push(`Empresa: ${company.address}`);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(company.address, boxX + boxW - 6, y + 7, { align: 'right' });
   }
-  doc.text(subParts.join('  •  ') || 'Ficha técnica de produção (sem valores financeiros)', margin + 4, y + 12.5);
 
-  y += 22;
+  y += 14;
 
-  // Items Table (NO PRICES)
+  // Items Table (Compact inside half-A4 frame, NO PRICES)
   const tableBody = (os.items || []).map((item, idx) => {
     const specs: string[] = [];
     specs.push(item.name + (item.variation_label ? ` — ${item.variation_label}` : ''));
     if (item.sell_by_measure) {
       specs.push(
-        `Medidas: ${item.width_cm} x ${item.height_cm} cm (${formatNumber(item.area_m2)} m²/pç | ${formatNumber(item.total_area_m2)} m² total)`
+        `Medidas: ${item.width_cm} × ${item.height_cm} cm (${formatNumber(item.total_area_m2)} m²)`
       );
     }
     const finishesStr =
       item.finishes && item.finishes.length > 0
-        ? item.finishes
-            .map((f) => `${f.finish_name} (${f.qty_per_piece}/pç = ${f.total_qty} total)`)
-            .join('\n')
+        ? item.finishes.map((f) => `${f.finish_name} (${f.qty_per_piece}/pç)`).join(', ')
         : '-';
 
     return [String(idx + 1), specs.join('\n'), String(item.qty), finishesStr];
@@ -406,92 +413,94 @@ export async function generateServiceOrderPDF(
 
   autoTable(doc, {
     startY: y,
-    margin: { left: margin, right: margin },
-    head: [['#', 'Item / Medidas / Especificações', 'Qtd', 'Acabamentos']],
+    margin: { left: boxX + 3, right: boxX + 3 },
+    tableWidth: boxW - 6,
+    head: [['#', 'Descrição dos Itens / Medidas', 'Qtd', 'Acabamentos']],
     body: tableBody,
     theme: 'grid',
     headStyles: {
       fillColor: [30, 41, 59],
       textColor: [255, 255, 255],
       fontStyle: 'bold',
-      fontSize: 8.5,
+      fontSize: 7.5,
+      cellPadding: 1.8,
     },
     bodyStyles: {
-      fontSize: 8.5,
+      fontSize: 7.5,
       textColor: [15, 23, 42],
-      cellPadding: 3,
+      cellPadding: 1.8,
     },
     columnStyles: {
-      0: { cellWidth: 10, halign: 'center' },
+      0: { cellWidth: 8, halign: 'center' },
       1: { cellWidth: 'auto' },
-      2: { cellWidth: 16, halign: 'center', fontStyle: 'bold' },
-      3: { cellWidth: 55 },
+      2: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
+      3: { cellWidth: 46 },
     },
   });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  y = (doc as any).lastAutoTable.finalY + 8;
+  let afterTableY = (doc as any).lastAutoTable.finalY + 3;
+  const boxBottom = boxY + boxH - 3;
 
-  if (os.production_notes) {
-    if (y > 245) {
-      doc.addPage();
-      y = 16;
-    }
+  if (os.production_notes && afterTableY + 10 < boxBottom) {
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
+    doc.setFontSize(7.5);
     doc.setTextColor(15, 23, 42);
-    doc.text('Observações de Produção', margin, y);
-    y += 5;
+    doc.text('Obs. Produção:', boxX + 4, afterTableY + 3);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
     doc.setTextColor(71, 85, 105);
-    const lines = doc.splitTextToSize(os.production_notes, pageWidth - margin * 2);
-    doc.text(lines, margin, y);
-    y += lines.length * 4.5 + 5;
+    const notesLines = doc.splitTextToSize(os.production_notes, boxW - 30);
+    doc.text(notesLines.slice(0, 3), boxX + 26, afterTableY + 3);
+    afterTableY += Math.min(notesLines.length, 3) * 3.5 + 3;
   }
 
   if (company.os_pdf_footer_notes) {
-    if (y > 255) {
-      doc.addPage();
-      y = 16;
+    const footerY = Math.max(afterTableY, boxBottom - 9);
+    if (footerY <= boxBottom - 4) {
+      doc.setFillColor(254, 243, 199);
+      doc.setDrawColor(251, 191, 36);
+      doc.roundedRect(boxX + 3, boxBottom - 8, boxW - 6, 6.5, 1, 1, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(146, 64, 14);
+      doc.text(company.os_pdf_footer_notes.slice(0, 110), boxX + 5, boxBottom - 3.8);
     }
-    doc.setFillColor(254, 243, 199);
-    doc.setDrawColor(251, 191, 36);
-    const footerLines = doc.splitTextToSize(company.os_pdf_footer_notes, pageWidth - margin * 2 - 8);
-    const h = footerLines.length * 4.5 + 8;
-    doc.roundedRect(margin, y, pageWidth - margin * 2, h, 2, 2, 'FD');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(146, 64, 14);
-    doc.text(footerLines, margin + 4, y + 6);
-    y += h + 6;
   }
+
+  // Dashed cut line at exact Half-A4 mark (148.5mm)
+  doc.setDrawColor(148, 163, 184);
+  doc.setLineDashPattern([2, 2], 0);
+  doc.line(8, 148.5, pageWidth - 8, 148.5);
+  doc.setLineDashPattern([], 0);
+  doc.setFontSize(6.5);
+  doc.setTextColor(148, 163, 184);
+  doc.text('✂ Linha de corte — Meia Folha A4', pageWidth / 2, 152, { align: 'center' });
 
   if (company.os_pdf_show_previews && os.previews && os.previews.length > 0) {
     doc.addPage();
-    y = 16;
+    let py = 16;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
     doc.setTextColor(15, 23, 42);
-    doc.text('Prévias / Referências de Produção', margin, y);
-    y += 8;
+    doc.text(`Prévias / Referências — ${os.os_code} (${os.client_name})`, 14, py);
+    py += 8;
 
     for (const preview of os.previews) {
       const imgData = await loadImageAsDataUrl(preview.image_url);
       if (!imgData) continue;
-      if (y > 200) {
+      if (py > 200) {
         doc.addPage();
-        y = 16;
+        py = 16;
       }
       try {
-        doc.addImage(imgData, 'PNG', margin, y, 120, 75);
-        y += 79;
+        doc.addImage(imgData, 'PNG', 14, py, 120, 75);
+        py += 79;
         if (preview.caption) {
           doc.setFont('helvetica', 'italic');
           doc.setFontSize(8.5);
           doc.setTextColor(71, 85, 105);
-          doc.text(preview.caption, margin, y);
-          y += 8;
+          doc.text(preview.caption, 14, py);
+          py += 8;
         }
       } catch {
         // skip invalid image
