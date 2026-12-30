@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import type { CompanySettings, Quote } from '../shared/types';
+import type { CompanySettings, Quote, ServiceOrder } from '../shared/types';
 import { formatBRL, formatDateBR, formatNumber } from './format';
 
 async function loadImageAsDataUrl(url: string): Promise<string | null> {
@@ -301,4 +301,203 @@ export async function generateQuotePDF(quote: Quote, company: CompanySettings): 
   }
 
   doc.save(`${quote.code || 'orcamento'}.pdf`);
+}
+
+/**
+ * Generates an A4 Service Order (OS) PDF for production — strictly NO financial values!
+ */
+export async function generateServiceOrderPDF(
+  os: ServiceOrder,
+  company: CompanySettings
+): Promise<void> {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 14;
+  let y = 14;
+
+  // Header
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, pageWidth, 30, 'F');
+
+  let textStartX = margin;
+  if (company.logo_url) {
+    const logoData = await loadImageAsDataUrl(company.logo_url);
+    if (logoData) {
+      try {
+        doc.addImage(logoData, 'PNG', margin, 5, 20, 20);
+        textStartX = margin + 24;
+      } catch {
+        // ignore invalid logo
+      }
+    }
+  }
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.text(company.os_pdf_title || 'ORDEM DE SERVIÇO / PRODUÇÃO', textStartX, 12);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(203, 213, 225);
+  doc.text(company.name || 'Comunicação Visual', textStartX, 18);
+  if (company.whatsapp || company.phone) {
+    doc.text(
+      `Contato Produção: ${company.whatsapp || company.phone}`,
+      textStartX,
+      23.5
+    );
+  }
+
+  // OS Code on Right
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(251, 191, 36); // amber-400
+  doc.text(os.os_code, pageWidth - margin, 12, { align: 'right' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(226, 232, 240);
+  doc.text(`Ref. Orçamento: ${os.quote_code || '-'}`, pageWidth - margin, 18.5, { align: 'right' });
+  doc.text(`Status: ${os.status}`, pageWidth - margin, 24, { align: 'right' });
+
+  y = 38;
+
+  // Client / Due Date box
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(margin, y, pageWidth - margin * 2, 16, 2, 2, 'FD');
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text(`Cliente: ${os.client_name || 'Cliente Avulso'}`, margin + 4, y + 6.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  const subParts: string[] = [];
+  if (os.due_date) subParts.push(`Entrega Prevista: ${formatDateBR(os.due_date)}`);
+  if (company.os_pdf_show_client_contact && company.address) {
+    subParts.push(`Empresa: ${company.address}`);
+  }
+  doc.text(subParts.join('  •  ') || 'Ficha técnica de produção (sem valores financeiros)', margin + 4, y + 12.5);
+
+  y += 22;
+
+  // Items Table (NO PRICES)
+  const tableBody = (os.items || []).map((item, idx) => {
+    const specs: string[] = [];
+    specs.push(item.name + (item.variation_label ? ` — ${item.variation_label}` : ''));
+    if (item.sell_by_measure) {
+      specs.push(
+        `Medidas: ${item.width_cm} x ${item.height_cm} cm (${formatNumber(item.area_m2)} m²/pç | ${formatNumber(item.total_area_m2)} m² total)`
+      );
+    }
+    const finishesStr =
+      item.finishes && item.finishes.length > 0
+        ? item.finishes
+            .map((f) => `${f.finish_name} (${f.qty_per_piece}/pç = ${f.total_qty} total)`)
+            .join('\n')
+        : '-';
+
+    return [String(idx + 1), specs.join('\n'), String(item.qty), finishesStr];
+  });
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    head: [['#', 'Item / Medidas / Especificações', 'Qtd', 'Acabamentos']],
+    body: tableBody,
+    theme: 'grid',
+    headStyles: {
+      fillColor: [30, 41, 59],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 8.5,
+    },
+    bodyStyles: {
+      fontSize: 8.5,
+      textColor: [15, 23, 42],
+      cellPadding: 3,
+    },
+    columnStyles: {
+      0: { cellWidth: 10, halign: 'center' },
+      1: { cellWidth: 'auto' },
+      2: { cellWidth: 16, halign: 'center', fontStyle: 'bold' },
+      3: { cellWidth: 55 },
+    },
+  });
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  y = (doc as any).lastAutoTable.finalY + 8;
+
+  if (os.production_notes) {
+    if (y > 245) {
+      doc.addPage();
+      y = 16;
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Observações de Produção', margin, y);
+    y += 5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    const lines = doc.splitTextToSize(os.production_notes, pageWidth - margin * 2);
+    doc.text(lines, margin, y);
+    y += lines.length * 4.5 + 5;
+  }
+
+  if (company.os_pdf_footer_notes) {
+    if (y > 255) {
+      doc.addPage();
+      y = 16;
+    }
+    doc.setFillColor(254, 243, 199);
+    doc.setDrawColor(251, 191, 36);
+    const footerLines = doc.splitTextToSize(company.os_pdf_footer_notes, pageWidth - margin * 2 - 8);
+    const h = footerLines.length * 4.5 + 8;
+    doc.roundedRect(margin, y, pageWidth - margin * 2, h, 2, 2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(146, 64, 14);
+    doc.text(footerLines, margin + 4, y + 6);
+    y += h + 6;
+  }
+
+  if (company.os_pdf_show_previews && os.previews && os.previews.length > 0) {
+    doc.addPage();
+    y = 16;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Prévias / Referências de Produção', margin, y);
+    y += 8;
+
+    for (const preview of os.previews) {
+      const imgData = await loadImageAsDataUrl(preview.image_url);
+      if (!imgData) continue;
+      if (y > 200) {
+        doc.addPage();
+        y = 16;
+      }
+      try {
+        doc.addImage(imgData, 'PNG', margin, y, 120, 75);
+        y += 79;
+        if (preview.caption) {
+          doc.setFont('helvetica', 'italic');
+          doc.setFontSize(8.5);
+          doc.setTextColor(71, 85, 105);
+          doc.text(preview.caption, margin, y);
+          y += 8;
+        }
+      } catch {
+        // skip invalid image
+      }
+    }
+  }
+
+  doc.save(`${os.os_code || 'ordem-servico'}.pdf`);
 }

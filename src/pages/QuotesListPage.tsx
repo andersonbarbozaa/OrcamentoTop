@@ -1,9 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Search, Edit3, Download, Trash2, ClipboardCheck, Copy } from 'lucide-react';
+import {
+  Plus,
+  Search,
+  Edit3,
+  Download,
+  Trash2,
+  ClipboardCheck,
+  Copy,
+  MessageCircle,
+} from 'lucide-react';
 import { api } from '../lib/api';
-import { formatBRL, formatDateBR, generateWhatsAppSummary } from '../lib/format';
+import {
+  formatBRL,
+  formatDateBR,
+  formatNumber,
+  generateWhatsAppLink,
+  generateWhatsAppSummary,
+} from '../lib/format';
 import { generateQuotePDF } from '../lib/pdf';
 import { StatusBadge } from '../components/StatusBadge';
+import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import type { CompanySettings, Quote, QuoteStatus } from '../shared/types';
 
@@ -24,6 +40,7 @@ export const QuotesListPage: React.FC<QuotesListPageProps> = ({
   const [statusFilter, setStatusFilter] = useState('Todos');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [previewQuote, setPreviewQuote] = useState<Quote | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -77,6 +94,27 @@ export const QuotesListPage: React.FC<QuotesListPageProps> = ({
       }
     } catch {
       showToast('Erro ao copiar texto', 'error');
+    }
+  };
+
+  const handleOpenWhatsAppLink = async (id: number) => {
+    try {
+      const full = await api.getQuote(id);
+      if (company) {
+        const url = generateWhatsAppLink(full, company);
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Erro ao gerar link do WhatsApp', 'error');
+    }
+  };
+
+  const handleOpenPreview = async (id: number) => {
+    try {
+      const full = await api.getQuote(id);
+      setPreviewQuote(full);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Erro ao carregar detalhes', 'error');
     }
   };
 
@@ -176,7 +214,14 @@ export const QuotesListPage: React.FC<QuotesListPageProps> = ({
                 quotes.map((q) => (
                   <tr key={q.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                     <td className="px-4 py-3 font-semibold text-indigo-500 dark:text-indigo-400">
-                      {q.code}
+                      <button
+                        type="button"
+                        onClick={() => q.id && handleOpenPreview(q.id)}
+                        className="hover:underline text-left font-semibold cursor-pointer"
+                        title="Clique para visualizar orçamento"
+                      >
+                        {q.code}
+                      </button>
                     </td>
                     <td className="px-4 py-3 text-slate-900 dark:text-white">
                       {q.client_name_snapshot || 'Cliente Avulso'}
@@ -222,9 +267,16 @@ export const QuotesListPage: React.FC<QuotesListPageProps> = ({
                           <Download className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => q.id && handleCopyWhatsApp(q.id)}
-                          title="Copiar para WhatsApp"
+                          onClick={() => q.id && handleOpenWhatsAppLink(q.id)}
+                          title="Enviar no WhatsApp (abre conversa com texto)"
                           className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => q.id && handleCopyWhatsApp(q.id)}
+                          title="Copiar texto para WhatsApp"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                         >
                           <Copy className="w-4 h-4" />
                         </button>
@@ -251,6 +303,146 @@ export const QuotesListPage: React.FC<QuotesListPageProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Floating Quote Preview Modal */}
+      <Modal
+        open={Boolean(previewQuote)}
+        onClose={() => setPreviewQuote(null)}
+        title={previewQuote ? `Orçamento ${previewQuote.code}` : ''}
+        subtitle={
+          previewQuote
+            ? `${previewQuote.client_name_snapshot || 'Cliente Avulso'} • Emissão: ${formatDateBR(
+                previewQuote.quote_date
+              )} • Validade: ${formatDateBR(previewQuote.valid_until)}`
+            : ''
+        }
+        maxWidth="max-w-3xl"
+      >
+        {previewQuote && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <StatusBadge status={previewQuote.status} />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = previewQuote.id;
+                    setPreviewQuote(null);
+                    if (id) onEditQuote(id);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white"
+                >
+                  <Edit3 className="w-3.5 h-3.5" /> Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => company && generateQuotePDF(previewQuote, company)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white"
+                >
+                  <Download className="w-3.5 h-3.5" /> PDF A4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!company) return;
+                    const url = generateWhatsAppLink(previewQuote, company);
+                    window.open(url, '_blank', 'noopener,noreferrer');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" /> Enviar WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => previewQuote.id && handleCreateOS(previewQuote.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white"
+                >
+                  <ClipboardCheck className="w-3.5 h-3.5" /> Gerar OS
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {previewQuote.items.map((item, idx) => (
+                <div
+                  key={idx}
+                  className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                      {idx + 1}. {item.name}
+                      {item.variation_label ? ` — ${item.variation_label}` : ''}
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      Qtd: {item.qty}
+                      {item.sell_by_measure &&
+                        ` • ${item.width_cm}×${item.height_cm} cm (${formatNumber(
+                          item.total_area_m2
+                        )} m²)`}
+                    </div>
+                    {item.finishes && item.finishes.length > 0 && (
+                      <div className="text-[11px] text-amber-400 mt-0.5">
+                        Acabamentos:{' '}
+                        {item.finishes
+                          .map((f) => `${f.finish_name} (${f.qty_per_piece}/pç)`)
+                          .join(', ')}
+                      </div>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                      {formatBRL(item.total_price)}
+                    </div>
+                    <div className="text-[11px] text-emerald-500 tabular-nums">
+                      Lucro: {formatBRL(item.total_price - item.total_cost)}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {previewQuote.notes && (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 text-xs text-slate-300">
+                <strong className="text-slate-400 block mb-1">Observações:</strong>
+                {previewQuote.notes}
+              </div>
+            )}
+
+            {previewQuote.previews && previewQuote.previews.length > 0 && (
+              <div className="grid grid-cols-2 gap-2.5">
+                {previewQuote.previews.map((p, i) => (
+                  <div
+                    key={i}
+                    className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-950"
+                  >
+                    <img src={p.image_url} alt={p.caption} className="w-full h-32 object-contain" />
+                    {p.caption && (
+                      <div className="p-1.5 text-[11px] text-slate-300 bg-slate-900">
+                        {p.caption}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="p-3.5 rounded-xl bg-slate-950 text-slate-100 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-slate-400">
+                Custo: <strong className="text-slate-200">{formatBRL(previewQuote.total_cost)}</strong>
+                <span className="mx-2">•</span>
+                Lucro:{' '}
+                <strong className="text-emerald-400">
+                  {formatBRL(previewQuote.total_profit)} (
+                  {formatNumber(previewQuote.profit_margin_percent, 1)}%)
+                </strong>
+              </div>
+              <div className="text-base font-bold text-cyan-400 tabular-nums">
+                Total: {formatBRL(previewQuote.total_price)}
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

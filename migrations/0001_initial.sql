@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS company_settings (
   logo_url TEXT DEFAULT '',
   pdf_terms TEXT DEFAULT 'Validade do orçamento conforme especificado. Prazo de produção inicia após aprovação da arte e confirmação do pagamento.',
   default_validity_days INTEGER NOT NULL DEFAULT 7,
+  os_pdf_title TEXT DEFAULT 'ORDEM DE SERVIÇO / PRODUÇÃO',
+  os_pdf_show_client_contact INTEGER NOT NULL DEFAULT 1,
+  os_pdf_show_previews INTEGER NOT NULL DEFAULT 1,
+  os_pdf_footer_notes TEXT DEFAULT 'Conferir medidas, material e acabamentos antes de iniciar a produção.',
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

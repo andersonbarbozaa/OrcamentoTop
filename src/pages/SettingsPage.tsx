@@ -17,6 +17,10 @@ export const SettingsPage: React.FC = () => {
     logo_url: '',
     pdf_terms: '',
     default_validity_days: 7,
+    os_pdf_title: 'ORDEM DE SERVIÇO / PRODUÇÃO',
+    os_pdf_show_client_contact: true,
+    os_pdf_show_previews: true,
+    os_pdf_footer_notes: 'Conferir medidas, material e acabamentos antes de iniciar a produção.',
   });
   const [saving, setSaving] = useState(false);
 
@@ -180,7 +184,7 @@ export const SettingsPage: React.FC = () => {
 
         <div>
           <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
-            Termos e Condições Padrão (PDF)
+            Termos e Condições Padrão (PDF do Orçamento)
           </label>
           <textarea
             rows={4}
@@ -188,6 +192,77 @@ export const SettingsPage: React.FC = () => {
             onChange={(e) => setForm({ ...form, pdf_terms: e.target.value })}
             className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
           />
+        </div>
+
+        {/* OS PDF Sheet Configuration */}
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Configuração da Folha PDF — Ordem de Serviço (OS)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Personalize a ficha de produção gerada em PDF para sua equipe (sempre oculta valores financeiros)
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              Título do Cabeçalho da OS
+            </label>
+            <input
+              value={form.os_pdf_title || ''}
+              onChange={(e) => setForm({ ...form, os_pdf_title: e.target.value })}
+              placeholder="ORDEM DE SERVIÇO / PRODUÇÃO"
+              className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40">
+              <div>
+                <div className="text-sm font-medium text-slate-900 dark:text-white">
+                  Incluir Prévias / Mockups
+                </div>
+                <div className="text-[11px] text-slate-400">Anexa imagens de referência na OS</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={form.os_pdf_show_previews}
+                onChange={(e) => setForm({ ...form, os_pdf_show_previews: e.target.checked })}
+                className="w-4 h-4 accent-indigo-600"
+              />
+            </label>
+
+            <label className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40">
+              <div>
+                <div className="text-sm font-medium text-slate-900 dark:text-white">
+                  Mostrar Endereço da Empresa
+                </div>
+                <div className="text-[11px] text-slate-400">Exibe local no cabeçalho da ficha</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={form.os_pdf_show_client_contact}
+                onChange={(e) =>
+                  setForm({ ...form, os_pdf_show_client_contact: e.target.checked })
+                }
+                className="w-4 h-4 accent-indigo-600"
+              />
+            </label>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              Aviso / Rodapé Padrão da Folha de OS
+            </label>
+            <textarea
+              rows={2}
+              value={form.os_pdf_footer_notes || ''}
+              onChange={(e) => setForm({ ...form, os_pdf_footer_notes: e.target.value })}
+              placeholder="Ex: Conferir medidas, material e acabamentos antes de iniciar a produção."
+              className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+            />
+          </div>
         </div>
 
         <div className="flex justify-end">

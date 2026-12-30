@@ -23,6 +23,10 @@ export interface CompanySettings {
   logo_url: string;
   pdf_terms: string;
   default_validity_days: number;
+  os_pdf_title: string;
+  os_pdf_show_client_contact: boolean;
+  os_pdf_show_previews: boolean;
+  os_pdf_footer_notes: string;
   updated_at?: string;
 }
 

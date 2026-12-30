@@ -95,3 +95,21 @@ export function generateWhatsAppSummary(quote: Quote, company: CompanySettings):
 
   return lines.join('\n');
 }
+
+export function generateWhatsAppLink(
+  quote: Quote,
+  company: CompanySettings,
+  phoneOverride?: string
+): string {
+  const text = generateWhatsAppSummary(quote, company);
+  const rawPhone = (phoneOverride || quote.client?.whatsapp || quote.client?.phone || '').replace(
+    /\D/g,
+    ''
+  );
+  const normalizedPhone =
+    rawPhone.length >= 10 && !rawPhone.startsWith('55') ? `55${rawPhone}` : rawPhone;
+  const encoded = encodeURIComponent(text);
+  return normalizedPhone
+    ? `https://wa.me/${normalizedPhone}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`;
+}

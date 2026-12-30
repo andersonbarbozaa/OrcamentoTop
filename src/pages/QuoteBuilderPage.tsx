@@ -16,12 +16,14 @@ import {
   CheckCircle2,
   ArrowRight,
   Package,
+  MessageCircle,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import {
   calcMarginOnSale,
   formatBRL,
   formatNumber,
+  generateWhatsAppLink,
   generateWhatsAppSummary,
 } from '../lib/format';
 import { generateQuotePDF } from '../lib/pdf';
@@ -1268,25 +1270,38 @@ export const QuoteBuilderPage: React.FC<QuoteBuilderPageProps> = ({
 
               <button
                 type="button"
+                onClick={() => {
+                  if (!company) return;
+                  const url = generateWhatsAppLink(savedQuoteModal, company);
+                  window.open(url, '_blank', 'noopener,noreferrer');
+                }}
+                className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                Enviar no WhatsApp
+              </button>
+
+              <button
+                type="button"
                 onClick={async () => {
                   if (!company) return;
                   const txt = generateWhatsAppSummary(savedQuoteModal, company);
                   await navigator.clipboard.writeText(txt);
                   showToast('Resumo copiado para WhatsApp!');
                 }}
-                className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm"
+                className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-semibold text-sm"
               >
                 <Copy className="w-4 h-4 shrink-0" />
-                Copiar para WhatsApp
+                Copiar Texto
               </button>
 
               <button
                 type="button"
                 onClick={handleGenerateOSFromSaved}
-                className="sm:col-span-2 flex items-center justify-center gap-2 p-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm"
+                className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm"
               >
                 <ClipboardCheck className="w-4 h-4 shrink-0" />
-                Transformar em OS (Ordem de Serviço)
+                Transformar em OS
               </button>
             </div>
 

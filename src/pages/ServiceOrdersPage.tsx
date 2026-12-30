@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ClipboardList, Eye, Printer, Calendar } from 'lucide-react';
+import { ClipboardList, Eye, Printer, Calendar, Download } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDateBR, formatNumber } from '../lib/format';
+import { generateServiceOrderPDF } from '../lib/pdf';
 import { StatusBadge } from '../components/StatusBadge';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
-import type { ServiceOrder, ServiceOrderStatus } from '../shared/types';
+import type { CompanySettings, ServiceOrder, ServiceOrderStatus } from '../shared/types';
 
 const OS_STATUSES: ServiceOrderStatus[] = [
   'Aguardando Arte',
@@ -18,6 +19,7 @@ const OS_STATUSES: ServiceOrderStatus[] = [
 export const ServiceOrdersPage: React.FC = () => {
   const { showToast } = useToast();
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
+  const [company, setCompany] = useState<CompanySettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedOS, setSelectedOS] = useState<ServiceOrder | null>(null);
   const [statusFilter, setStatusFilter] = useState('Todos');
@@ -25,8 +27,9 @@ export const ServiceOrdersPage: React.FC = () => {
   const load = async () => {
     setLoading(true);
     try {
-      const data = await api.getServiceOrders();
+      const [data, comp] = await Promise.all([api.getServiceOrders(), api.getCompany()]);
       setOrders(data);
+      setCompany(comp);
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Erro ao carregar OS', 'error');
     } finally {
@@ -131,6 +134,14 @@ export const ServiceOrdersPage: React.FC = () => {
                   ))}
                 </select>
                 <button
+                  onClick={() => company && generateServiceOrderPDF(os, company)}
+                  title="Baixar PDF da OS"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  PDF
+                </button>
+                <button
                   onClick={() => setSelectedOS(os)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white"
                 >
@@ -159,12 +170,20 @@ export const ServiceOrdersPage: React.FC = () => {
           <div className="space-y-5">
             <div className="flex items-center justify-between">
               <StatusBadge status={selectedOS.status} />
-              <button
-                onClick={() => window.print()}
-                className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700"
-              >
-                <Printer className="w-3.5 h-3.5" /> Imprimir Ficha
-              </button>
+              <div className="flex items-center gap-2 no-print">
+                <button
+                  onClick={() => company && generateServiceOrderPDF(selectedOS, company)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white"
+                >
+                  <Download className="w-3.5 h-3.5" /> Baixar PDF OS
+                </button>
+                <button
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700"
+                >
+                  <Printer className="w-3.5 h-3.5" /> Imprimir Ficha
+                </button>
+              </div>
             </div>
 
             <div className="space-y-3">

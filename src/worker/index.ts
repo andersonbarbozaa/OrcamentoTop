@@ -24,6 +24,17 @@ async function ensureDatabase(db: D1Database): Promise<void> {
   if (dbInitialized) return;
   try {
     await db.prepare('SELECT 1 FROM quotes LIMIT 1').first();
+    // Ensure new OS PDF columns exist on already-created databases
+    try {
+      await db.prepare('SELECT os_pdf_title FROM company_settings LIMIT 1').first();
+    } catch {
+      await db.batch([
+        db.prepare(`ALTER TABLE company_settings ADD COLUMN os_pdf_title TEXT DEFAULT 'ORDEM DE SERVIÇO / PRODUÇÃO'`),
+        db.prepare(`ALTER TABLE company_settings ADD COLUMN os_pdf_show_client_contact INTEGER NOT NULL DEFAULT 1`),
+        db.prepare(`ALTER TABLE company_settings ADD COLUMN os_pdf_show_previews INTEGER NOT NULL DEFAULT 1`),
+        db.prepare(`ALTER TABLE company_settings ADD COLUMN os_pdf_footer_notes TEXT DEFAULT 'Conferir medidas, material e acabamentos antes de iniciar a produção.'`),
+      ]);
+    }
     dbInitialized = true;
     return;
   } catch {
@@ -42,6 +53,10 @@ async function ensureDatabase(db: D1Database): Promise<void> {
       logo_url TEXT DEFAULT '',
       pdf_terms TEXT DEFAULT '1. Validade deste orçamento conforme data indicada.',
       default_validity_days INTEGER NOT NULL DEFAULT 7,
+      os_pdf_title TEXT DEFAULT 'ORDEM DE SERVIÇO / PRODUÇÃO',
+      os_pdf_show_client_contact INTEGER NOT NULL DEFAULT 1,
+      os_pdf_show_previews INTEGER NOT NULL DEFAULT 1,
+      os_pdf_footer_notes TEXT DEFAULT 'Conferir medidas, material e acabamentos antes de iniciar a produção.',
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`,
     `CREATE TABLE IF NOT EXISTS clients (
@@ -307,8 +322,8 @@ app.get('/api/media/*', async (c) => {
 // ==================== COMPANY SETTINGS ====================
 app.get('/api/company', async (c) => {
   const row = await c.env.DB.prepare('SELECT * FROM company_settings WHERE id = 1').first();
-  return c.json(
-    row || {
+  if (!row) {
+    return c.json({
       id: 1,
       name: 'Studio Visual Comunicação',
       document: '',
@@ -319,15 +334,27 @@ app.get('/api/company', async (c) => {
       logo_url: '',
       pdf_terms: '',
       default_validity_days: 7,
-    }
-  );
+      os_pdf_title: 'ORDEM DE SERVIÇO / PRODUÇÃO',
+      os_pdf_show_client_contact: true,
+      os_pdf_show_previews: true,
+      os_pdf_footer_notes: 'Conferir medidas, material e acabamentos antes de iniciar a produção.',
+    });
+  }
+  return c.json({
+    ...row,
+    os_pdf_show_client_contact: Boolean(row.os_pdf_show_client_contact ?? 1),
+    os_pdf_show_previews: Boolean(row.os_pdf_show_previews ?? 1),
+  });
 });
 
 app.put('/api/company', async (c) => {
   const data = await c.req.json();
   await c.env.DB.prepare(
-    `INSERT INTO company_settings (id, name, document, phone, whatsapp, email, address, logo_url, pdf_terms, default_validity_days, updated_at)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    `INSERT INTO company_settings (
+       id, name, document, phone, whatsapp, email, address, logo_url, pdf_terms, default_validity_days,
+       os_pdf_title, os_pdf_show_client_contact, os_pdf_show_previews, os_pdf_footer_notes, updated_at
+     )
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT(id) DO UPDATE SET
        name = excluded.name,
        document = excluded.document,
@@ -338,6 +365,10 @@ app.put('/api/company', async (c) => {
        logo_url = excluded.logo_url,
        pdf_terms = excluded.pdf_terms,
        default_validity_days = excluded.default_validity_days,
+       os_pdf_title = excluded.os_pdf_title,
+       os_pdf_show_client_contact = excluded.os_pdf_show_client_contact,
+       os_pdf_show_previews = excluded.os_pdf_show_previews,
+       os_pdf_footer_notes = excluded.os_pdf_footer_notes,
        updated_at = datetime('now')`
   )
     .bind(
@@ -349,12 +380,20 @@ app.put('/api/company', async (c) => {
       data.address || '',
       data.logo_url || '',
       data.pdf_terms || '',
-      Number(data.default_validity_days || 7)
+      Number(data.default_validity_days || 7),
+      data.os_pdf_title || 'ORDEM DE SERVIÇO / PRODUÇÃO',
+      data.os_pdf_show_client_contact === false ? 0 : 1,
+      data.os_pdf_show_previews === false ? 0 : 1,
+      data.os_pdf_footer_notes || ''
     )
     .run();
 
   const updated = await c.env.DB.prepare('SELECT * FROM company_settings WHERE id = 1').first();
-  return c.json(updated);
+  return c.json({
+    ...updated,
+    os_pdf_show_client_contact: Boolean(updated?.os_pdf_show_client_contact ?? 1),
+    os_pdf_show_previews: Boolean(updated?.os_pdf_show_previews ?? 1),
+  });
 });
 
 // ==================== CLIENTS ====================

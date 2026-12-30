@@ -52,12 +52,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   return (
     <aside
-      className={`no-print flex flex-col border-r border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900/95 transition-all duration-200 shrink-0 ${
+      className={`no-print relative flex flex-col border-r border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900/95 transition-all duration-200 shrink-0 ${
         collapsed ? 'w-[68px]' : 'w-60'
       }`}
     >
+      {/* Collapse/Expand Button on the divider line */}
+      <button
+        onClick={onToggleCollapse}
+        title={collapsed ? 'Expandir menu' : 'Recolher menu'}
+        className="absolute -right-3 top-5 z-20 w-6 h-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-md flex items-center justify-center text-slate-500 dark:text-slate-300 hover:text-indigo-500 dark:hover:text-indigo-400 transition-colors"
+      >
+        {collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+      </button>
+
       {/* Brand */}
-      <div className="h-16 flex items-center justify-between px-3.5 border-b border-slate-200 dark:border-slate-800/80">
+      <div
+        className={`h-16 flex items-center border-b border-slate-200 dark:border-slate-800/80 ${
+          collapsed ? 'justify-center px-2' : 'px-3.5'
+        }`}
+      >
         <div className="flex items-center gap-2.5 overflow-hidden">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shrink-0 shadow-md shadow-indigo-500/20">
             <Layers className="w-5 h-5" />
@@ -73,13 +86,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
         </div>
-        <button
-          onClick={onToggleCollapse}
-          title={collapsed ? 'Expandir menu' : 'Recolher menu'}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-        >
-          {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-        </button>
       </div>
 
       {/* Nav Links */}

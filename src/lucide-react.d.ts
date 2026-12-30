@@ -56,4 +56,5 @@ declare module 'lucide-react' {
   export const Pencil: LucideIcon;
   export const UserPlus: LucideIcon;
   export const ArrowRight: LucideIcon;
+  export const MessageCircle: LucideIcon;
 }
