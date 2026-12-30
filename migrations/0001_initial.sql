@@ -166,6 +166,18 @@ CREATE TABLE IF NOT EXISTS service_orders (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  username TEXT NOT NULL UNIQUE,
+  email TEXT DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'Vendedor',
+  is_master INTEGER NOT NULL DEFAULT 0,
+  password_hash TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
 CREATE INDEX IF NOT EXISTS idx_products_is_finish ON products(is_finish);
 CREATE INDEX IF NOT EXISTS idx_quotes_status ON quotes(status);

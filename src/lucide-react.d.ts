@@ -57,4 +57,11 @@ declare module 'lucide-react' {
   export const UserPlus: LucideIcon;
   export const ArrowRight: LucideIcon;
   export const MessageCircle: LucideIcon;
+  export const LogIn: LucideIcon;
+  export const LogOut: LucideIcon;
+  export const Lock: LucideIcon;
+  export const User: LucideIcon;
+  export const KeyRound: LucideIcon;
+  export const ShieldCheck: LucideIcon;
+  export const Wallet: LucideIcon;
 }

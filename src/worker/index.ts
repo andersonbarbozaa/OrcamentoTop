@@ -18,6 +18,14 @@ export interface Env {
 
 const app = new Hono<{ Bindings: Env }>();
 
+async function hashPassword(password: string): Promise<string> {
+  const data = new TextEncoder().encode(`orcamentotop:${password}`);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
 let dbInitialized = false;
 
 async function ensureDatabase(db: D1Database): Promise<void> {
@@ -34,6 +42,27 @@ async function ensureDatabase(db: D1Database): Promise<void> {
         db.prepare(`ALTER TABLE company_settings ADD COLUMN os_pdf_show_previews INTEGER NOT NULL DEFAULT 1`),
         db.prepare(`ALTER TABLE company_settings ADD COLUMN os_pdf_footer_notes TEXT DEFAULT 'Conferir medidas, material e acabamentos antes de iniciar a produção.'`),
       ]);
+    }
+    // Ensure users table exists on already-created databases
+    try {
+      await db.prepare('SELECT 1 FROM users LIMIT 1').first();
+    } catch {
+      await db.prepare(`CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        username TEXT NOT NULL UNIQUE,
+        email TEXT DEFAULT '',
+        role TEXT NOT NULL DEFAULT 'Vendedor',
+        is_master INTEGER NOT NULL DEFAULT 0,
+        password_hash TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`).run();
+      const adminHash = await hashPassword('admin123');
+      await db.prepare(
+        `INSERT OR IGNORE INTO users (id, name, username, email, role, is_master, password_hash, active)
+         VALUES (1, 'Administrador Master', 'admin', 'admin@studiovisual.com.br', 'Administrador', 1, ?, 1)`
+      ).bind(adminHash).run();
     }
     dbInitialized = true;
     return;
@@ -195,12 +224,26 @@ async function ensureDatabase(db: D1Database): Promise<void> {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`,
+    `CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      username TEXT NOT NULL UNIQUE,
+      email TEXT DEFAULT '',
+      role TEXT NOT NULL DEFAULT 'Vendedor',
+      is_master INTEGER NOT NULL DEFAULT 0,
+      password_hash TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
   ];
 
   await db.batch(ddl.map((sql) => db.prepare(sql)));
 
   // Seed initial data if empty
+  const adminHash = await hashPassword('admin123');
   await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO users (id, name, username, email, role, is_master, password_hash, active)
+      VALUES (1, 'Administrador Master', 'admin', 'admin@studiovisual.com.br', 'Administrador', 1, ?, 1)`).bind(adminHash),
     db.prepare(`INSERT OR IGNORE INTO company_settings (id, name, document, phone, whatsapp, email, address, default_validity_days)
       VALUES (1, 'Studio Visual Comunicação & Impressão', '12.345.678/0001-99', '(11) 3456-7890', '(11) 98765-4321', 'contato@studiovisual.com.br', 'Av. Paulista, 1000 - São Paulo/SP', 7)`),
     db.prepare(`INSERT OR IGNORE INTO categories (id, name, slug, type) VALUES
@@ -1178,6 +1221,139 @@ app.patch('/api/service-orders/:id', async (c) => {
   return c.json(res);
 });
 
+// ==================== AUTH & USERS ====================
+app.post('/api/auth/login', async (c) => {
+  const { username, password } = await c.req.json();
+  if (!username?.trim() || !password) {
+    return c.json({ error: 'Informe usuário e senha.' }, 400);
+  }
+  const userRow = await c.env.DB.prepare(
+    'SELECT * FROM users WHERE LOWER(username) = LOWER(?)'
+  )
+    .bind(username.trim())
+    .first();
+
+  if (!userRow || !userRow.active) {
+    return c.json({ error: 'Usuário ou senha inválidos.' }, 401);
+  }
+
+  const expectedHash = await hashPassword(password);
+  if (userRow.password_hash !== expectedHash) {
+    return c.json({ error: 'Usuário ou senha inválidos.' }, 401);
+  }
+
+  return c.json({
+    user: {
+      id: Number(userRow.id),
+      name: String(userRow.name),
+      username: String(userRow.username),
+      email: String(userRow.email || ''),
+      role: String(userRow.role || 'Vendedor'),
+      is_master: Boolean(userRow.is_master),
+      active: Boolean(userRow.active),
+    },
+  });
+});
+
+app.get('/api/users', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, name, username, email, role, is_master, active, created_at FROM users ORDER BY is_master DESC, name ASC'
+  ).all();
+  return c.json(
+    results.map((u) => ({
+      ...u,
+      is_master: Boolean(u.is_master),
+      active: Boolean(u.active),
+    }))
+  );
+});
+
+app.post('/api/users', async (c) => {
+  const data = await c.req.json();
+  if (!data.name?.trim() || !data.username?.trim() || !data.password) {
+    return c.json({ error: 'Nome, login e senha são obrigatórios.' }, 400);
+  }
+  const passwordHash = await hashPassword(data.password);
+  const res = await c.env.DB.prepare(
+    `INSERT INTO users (name, username, email, role, is_master, password_hash, active)
+     VALUES (?, ?, ?, ?, 0, ?, ?)
+     RETURNING id, name, username, email, role, is_master, active, created_at`
+  )
+    .bind(
+      data.name.trim(),
+      data.username.trim().toLowerCase(),
+      data.email || '',
+      data.role || 'Vendedor',
+      passwordHash,
+      data.active === false ? 0 : 1
+    )
+    .first();
+
+  return c.json(
+    {
+      ...res,
+      is_master: Boolean(res?.is_master),
+      active: Boolean(res?.active),
+    },
+    201
+  );
+});
+
+app.put('/api/users/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  const data = await c.req.json();
+  if (!data.name?.trim() || !data.username?.trim()) {
+    return c.json({ error: 'Nome e login são obrigatórios.' }, 400);
+  }
+  const res = await c.env.DB.prepare(
+    `UPDATE users SET name = ?, username = ?, email = ?, role = ?, active = ?
+     WHERE id = ?
+     RETURNING id, name, username, email, role, is_master, active, created_at`
+  )
+    .bind(
+      data.name.trim(),
+      data.username.trim().toLowerCase(),
+      data.email || '',
+      data.role || 'Vendedor',
+      data.active === false ? 0 : 1,
+      id
+    )
+    .first();
+  if (!res) return c.json({ error: 'Usuário não encontrado.' }, 404);
+  return c.json({
+    ...res,
+    is_master: Boolean(res.is_master),
+    active: Boolean(res.active),
+  });
+});
+
+app.patch('/api/users/:id/password', async (c) => {
+  const id = Number(c.req.param('id'));
+  const { password } = await c.req.json();
+  if (!password || String(password).length < 4) {
+    return c.json({ error: 'A nova senha deve ter pelo menos 4 caracteres.' }, 400);
+  }
+  const passwordHash = await hashPassword(String(password));
+  const res = await c.env.DB.prepare(
+    'UPDATE users SET password_hash = ? WHERE id = ? RETURNING id'
+  )
+    .bind(passwordHash, id)
+    .first();
+  if (!res) return c.json({ error: 'Usuário não encontrado.' }, 404);
+  return c.json({ ok: true });
+});
+
+app.delete('/api/users/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  const user = await c.env.DB.prepare('SELECT is_master FROM users WHERE id = ?').bind(id).first();
+  if (!user) return c.json({ error: 'Usuário não encontrado.' }, 404);
+  if (user.is_master) {
+    return c.json({ error: 'O usuário Admin Master não pode ser excluído.' }, 400);
+  }
+  await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id).run();
+  return c.json({ ok: true });
+});
+
 // ==================== DASHBOARD ====================
 app.get('/api/dashboard', async (c) => {
   const currentMonth = new Date().toISOString().slice(0, 7); // YYYY-MM
@@ -1186,21 +1362,39 @@ app.get('/api/dashboard', async (c) => {
   ).all();
 
   const monthQuotes = allQuotes.filter((q) => String(q.quote_date || '').startsWith(currentMonth));
+  const openCountThisMonth = monthQuotes.filter(
+    (q) => q.status === 'Rascunho' || q.status === 'Enviado'
+  ).length;
+  const closedCountThisMonth = monthQuotes.filter(
+    (q) => q.status === 'Aprovado' || q.status === 'Em Produção'
+  ).length;
+
   const openQuotes = allQuotes.filter((q) => q.status === 'Rascunho' || q.status === 'Enviado');
   const approvedQuotes = allQuotes.filter(
     (q) => q.status === 'Aprovado' || q.status === 'Em Produção'
   );
 
+  const paidRow = await c.env.DB.prepare(
+    `SELECT COALESCE(SUM(q.total_price), 0) as paid_total
+     FROM service_orders so
+     JOIN quotes q ON q.id = so.quote_id
+     WHERE so.status = 'Entregue'`
+  ).first();
+
   const openValue = openQuotes.reduce((acc, q) => acc + Number(q.total_price || 0), 0);
   const approvedValue = approvedQuotes.reduce((acc, q) => acc + Number(q.total_price || 0), 0);
+  const paidDeliveredValue = Number(paidRow?.paid_total || 0);
   const estimatedProfit = approvedQuotes.reduce((acc, q) => acc + Number(q.total_profit || 0), 0);
   const conversionRate =
     allQuotes.length > 0 ? (approvedQuotes.length / allQuotes.length) * 100 : 0;
 
   return c.json({
     quotesThisMonth: monthQuotes.length,
+    openCountThisMonth,
+    closedCountThisMonth,
     openValue,
     approvedValue,
+    paidDeliveredValue,
     conversionRate,
     estimatedProfit,
     recentQuotes: allQuotes.slice(0, 15),

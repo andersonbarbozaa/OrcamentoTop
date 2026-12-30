@@ -12,7 +12,9 @@ import {
   Sun,
   Moon,
   Layers,
+  LogOut,
 } from 'lucide-react';
+import type { User } from '../shared/types';
 
 export type NavRoute =
   | 'dashboard'
@@ -30,6 +32,8 @@ interface SidebarProps {
   onToggleCollapse: () => void;
   darkMode: boolean;
   onToggleTheme: () => void;
+  currentUser: User;
+  onLogout: () => void;
 }
 
 const navItems: { id: NavRoute; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -49,6 +53,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse,
   darkMode,
   onToggleTheme,
+  currentUser,
+  onLogout,
 }) => {
   return (
     <aside
@@ -111,12 +117,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </nav>
 
-      {/* Footer / Theme Switcher */}
-      <div className="p-2.5 border-t border-slate-200 dark:border-slate-800/80">
+      {/* Footer / User & Theme Switcher */}
+      <div className="p-2.5 border-t border-slate-200 dark:border-slate-800/80 space-y-1">
+        {!collapsed && (
+          <div className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/60 mb-1">
+            <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+              {currentUser.name}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {currentUser.role}
+            </div>
+          </div>
+        )}
         <button
           onClick={onToggleTheme}
           title={darkMode ? 'Mudar para Light Mode' : 'Mudar para Dark Mode'}
-          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
+          className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
             collapsed ? 'justify-center px-0' : ''
           }`}
         >
@@ -126,6 +142,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Moon className="w-4 h-4 text-indigo-500 shrink-0" />
           )}
           {!collapsed && <span>{darkMode ? 'Modo Claro' : 'Modo Escuro'}</span>}
+        </button>
+        <button
+          onClick={onLogout}
+          title="Sair"
+          className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-rose-500 hover:bg-rose-500/10 transition-colors ${
+            collapsed ? 'justify-center px-0' : ''
+          }`}
+        >
+          <LogOut className="w-4 h-4 shrink-0" />
+          {!collapsed && <span>Sair</span>}
         </button>
       </div>
     </aside>

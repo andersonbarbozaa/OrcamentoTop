@@ -9,6 +9,7 @@ import {
   Plus,
   Edit3,
   Download,
+  Wallet,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatBRL, formatDateBR, formatNumber } from '../lib/format';
@@ -72,6 +73,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNewQuote, onEdit
     {
       label: 'Orçamentos no Mês',
       value: String(stats?.quotesThisMonth ?? 0),
+      sub: `Em aberto: ${stats?.openCountThisMonth ?? 0}  •  Fechados: ${stats?.closedCountThisMonth ?? 0}`,
       icon: FileText,
       color: 'text-indigo-400',
       bg: 'bg-indigo-500/10 border-indigo-500/20',
@@ -89,6 +91,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNewQuote, onEdit
       icon: CheckCircle2,
       color: 'text-emerald-400',
       bg: 'bg-emerald-500/10 border-emerald-500/20',
+    },
+    {
+      label: 'Valor Pago (OS Entregues)',
+      value: formatBRL(stats?.paidDeliveredValue ?? 0),
+      icon: Wallet,
+      color: 'text-teal-400',
+      bg: 'bg-teal-500/10 border-teal-500/20',
     },
     {
       label: 'Taxa de Conversão',
@@ -125,7 +134,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNewQuote, onEdit
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -144,6 +153,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNewQuote, onEdit
               <div className="text-xl font-bold text-slate-900 dark:text-white tracking-tight tabular-nums">
                 {kpi.value}
               </div>
+              {'sub' in kpi && kpi.sub && (
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 font-medium">
+                  {kpi.sub}
+                </div>
+              )}
             </div>
           );
         })}

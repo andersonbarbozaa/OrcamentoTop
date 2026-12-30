@@ -8,6 +8,7 @@ import type {
   QuoteStatus,
   ServiceOrder,
   ServiceOrderStatus,
+  User,
 } from '../shared/types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -94,6 +95,25 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(data),
     }),
+
+  // Auth & Users
+  login: (username: string, password: string) =>
+    request<{ user: User }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  getUsers: () => request<User[]>('/api/users'),
+  createUser: (data: Partial<User> & { password: string }) =>
+    request<User>('/api/users', { method: 'POST', body: JSON.stringify(data) }),
+  updateUser: (id: number, data: Partial<User>) =>
+    request<User>(`/api/users/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  changeUserPassword: (id: number, password: string) =>
+    request<{ ok: boolean }>(`/api/users/${id}/password`, {
+      method: 'PATCH',
+      body: JSON.stringify({ password }),
+    }),
+  deleteUser: (id: number) =>
+    request<{ ok: boolean }>(`/api/users/${id}`, { method: 'DELETE' }),
 
   // Upload
   uploadImage: async (file: File): Promise<string> => {

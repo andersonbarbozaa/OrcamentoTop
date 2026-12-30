@@ -198,9 +198,23 @@ export interface ServiceOrder {
 
 export interface DashboardStats {
   quotesThisMonth: number;
+  openCountThisMonth: number;
+  closedCountThisMonth: number;
   openValue: number;
   approvedValue: number;
+  paidDeliveredValue: number;
   conversionRate: number;
   estimatedProfit: number;
   recentQuotes: Quote[];
+}
+
+export interface User {
+  id: number;
+  name: string;
+  username: string;
+  email: string;
+  role: string;
+  is_master: boolean;
+  active: boolean;
+  created_at?: string;
 }

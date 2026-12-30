@@ -8,8 +8,18 @@ import { ServiceOrdersPage } from './pages/ServiceOrdersPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { ClientsPage } from './pages/ClientsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { LoginPage } from './pages/LoginPage';
+import type { User } from './shared/types';
 
 export function App() {
+  const [currentUser, setCurrentUser] = useState<User | null>(() => {
+    try {
+      const saved = localStorage.getItem('orcamentotop_user');
+      return saved ? (JSON.parse(saved) as User) : null;
+    } catch {
+      return null;
+    }
+  });
   const [route, setRoute] = useState<NavRoute>('dashboard');
   const [editQuoteId, setEditQuoteId] = useState<number | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -24,6 +34,16 @@ export function App() {
     }
   }, [darkMode]);
 
+  const handleLogin = (user: User) => {
+    setCurrentUser(user);
+    localStorage.setItem('orcamentotop_user', JSON.stringify(user));
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    localStorage.removeItem('orcamentotop_user');
+  };
+
   const navigate = (next: NavRoute) => {
     if (next === 'new-quote') {
       setEditQuoteId(null);
@@ -36,6 +56,14 @@ export function App() {
     setRoute('new-quote');
   };
 
+  if (!currentUser) {
+    return (
+      <ToastProvider>
+        <LoginPage onLogin={handleLogin} />
+      </ToastProvider>
+    );
+  }
+
   return (
     <ToastProvider>
       <div className="min-h-screen flex bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
@@ -46,6 +74,8 @@ export function App() {
           onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
           darkMode={darkMode}
           onToggleTheme={() => setDarkMode((d) => !d)}
+          currentUser={currentUser}
+          onLogout={handleLogout}
         />
 
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
@@ -71,7 +101,7 @@ export function App() {
           {route === 'service-orders' && <ServiceOrdersPage />}
           {route === 'products' && <ProductsPage />}
           {route === 'clients' && <ClientsPage />}
-          {route === 'settings' && <SettingsPage />}
+          {route === 'settings' && <SettingsPage currentUser={currentUser} />}
         </main>
       </div>
     </ToastProvider>
