@@ -18,7 +18,234 @@ export interface Env {
 
 const app = new Hono<{ Bindings: Env }>();
 
+let dbInitialized = false;
+
+async function ensureDatabase(db: D1Database): Promise<void> {
+  if (dbInitialized) return;
+  try {
+    await db.prepare('SELECT 1 FROM quotes LIMIT 1').first();
+    dbInitialized = true;
+    return;
+  } catch {
+    // Table does not exist yet — create schema automatically
+  }
+
+  const ddl = [
+    `CREATE TABLE IF NOT EXISTS company_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      name TEXT NOT NULL DEFAULT 'Studio Visual Comunicação & Impressão',
+      document TEXT DEFAULT '',
+      phone TEXT DEFAULT '',
+      whatsapp TEXT DEFAULT '',
+      email TEXT DEFAULT '',
+      address TEXT DEFAULT '',
+      logo_url TEXT DEFAULT '',
+      pdf_terms TEXT DEFAULT '1. Validade deste orçamento conforme data indicada.',
+      default_validity_days INTEGER NOT NULL DEFAULT 7,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS clients (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      company_name TEXT DEFAULT '',
+      document TEXT DEFAULT '',
+      phone TEXT DEFAULT '',
+      whatsapp TEXT DEFAULT '',
+      email TEXT DEFAULT '',
+      address TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      slug TEXT NOT NULL UNIQUE,
+      type TEXT NOT NULL DEFAULT 'product'
+    )`,
+    `CREATE TABLE IF NOT EXISTS products (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      sku TEXT DEFAULT '',
+      item_type TEXT NOT NULL DEFAULT 'product',
+      primary_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+      category_ids TEXT NOT NULL DEFAULT '[]',
+      image_url TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active',
+      cost_price REAL NOT NULL DEFAULT 0,
+      sale_price REAL NOT NULL DEFAULT 0,
+      markup_percent REAL NOT NULL DEFAULT 0,
+      sell_by_measure INTEGER NOT NULL DEFAULT 0,
+      is_finish INTEGER NOT NULL DEFAULT 0,
+      has_variations INTEGER NOT NULL DEFAULT 0,
+      track_stock INTEGER NOT NULL DEFAULT 0,
+      stock_qty REAL NOT NULL DEFAULT 0,
+      unit_label TEXT NOT NULL DEFAULT 'un',
+      notes TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS product_variations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      color TEXT DEFAULT '',
+      thickness TEXT DEFAULT '',
+      size TEXT DEFAULT '',
+      sku_suffix TEXT DEFAULT '',
+      cost_price REAL,
+      sale_price REAL,
+      stock_qty REAL NOT NULL DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS product_components (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      parent_product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      component_product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      qty REAL NOT NULL DEFAULT 1
+    )`,
+    `CREATE TABLE IF NOT EXISTS quotes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+      client_name_snapshot TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Rascunho',
+      quote_date TEXT NOT NULL,
+      valid_until TEXT NOT NULL,
+      payment_methods TEXT NOT NULL DEFAULT '[]',
+      installments INTEGER NOT NULL DEFAULT 1,
+      pass_card_fee INTEGER NOT NULL DEFAULT 0,
+      card_fee_percent REAL NOT NULL DEFAULT 0,
+      card_fee_amount REAL NOT NULL DEFAULT 0,
+      discount_type TEXT NOT NULL DEFAULT 'fixed',
+      discount_value REAL NOT NULL DEFAULT 0,
+      discount_amount REAL NOT NULL DEFAULT 0,
+      shipping_amount REAL NOT NULL DEFAULT 0,
+      subtotal_price REAL NOT NULL DEFAULT 0,
+      total_price REAL NOT NULL DEFAULT 0,
+      total_cost REAL NOT NULL DEFAULT 0,
+      total_profit REAL NOT NULL DEFAULT 0,
+      profit_margin_percent REAL NOT NULL DEFAULT 0,
+      notes TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS quote_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quote_id INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      variation_id INTEGER REFERENCES product_variations(id) ON DELETE SET NULL,
+      name TEXT NOT NULL,
+      variation_label TEXT DEFAULT '',
+      item_type TEXT NOT NULL DEFAULT 'product',
+      sell_by_measure INTEGER NOT NULL DEFAULT 0,
+      qty REAL NOT NULL DEFAULT 1,
+      width_cm REAL NOT NULL DEFAULT 0,
+      height_cm REAL NOT NULL DEFAULT 0,
+      area_m2 REAL NOT NULL DEFAULT 0,
+      total_area_m2 REAL NOT NULL DEFAULT 0,
+      unit_cost REAL NOT NULL DEFAULT 0,
+      unit_price REAL NOT NULL DEFAULT 0,
+      finishes_cost REAL NOT NULL DEFAULT 0,
+      finishes_price REAL NOT NULL DEFAULT 0,
+      total_cost REAL NOT NULL DEFAULT 0,
+      total_price REAL NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS quote_item_finishes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quote_item_id INTEGER NOT NULL REFERENCES quote_items(id) ON DELETE CASCADE,
+      finish_product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      finish_name TEXT NOT NULL,
+      qty_per_piece REAL NOT NULL DEFAULT 1,
+      total_qty REAL NOT NULL DEFAULT 1,
+      unit_cost REAL NOT NULL DEFAULT 0,
+      unit_price REAL NOT NULL DEFAULT 0,
+      total_cost REAL NOT NULL DEFAULT 0,
+      total_price REAL NOT NULL DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS quote_previews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quote_id INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
+      image_url TEXT NOT NULL,
+      caption TEXT DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS service_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      os_code TEXT NOT NULL UNIQUE,
+      quote_id INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
+      client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+      client_name TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Aguardando Arte',
+      due_date TEXT DEFAULT '',
+      production_notes TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+  ];
+
+  await db.batch(ddl.map((sql) => db.prepare(sql)));
+
+  // Seed initial data if empty
+  await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO company_settings (id, name, document, phone, whatsapp, email, address, default_validity_days)
+      VALUES (1, 'Studio Visual Comunicação & Impressão', '12.345.678/0001-99', '(11) 3456-7890', '(11) 98765-4321', 'contato@studiovisual.com.br', 'Av. Paulista, 1000 - São Paulo/SP', 7)`),
+    db.prepare(`INSERT OR IGNORE INTO categories (id, name, slug, type) VALUES
+      (1, 'Impressão Digital', 'impressao-digital', 'product'),
+      (2, 'Adesivos', 'adesivos', 'product'),
+      (3, 'Adesivo de Recorte', 'adesivo-de-recorte', 'product'),
+      (4, 'Fachadas', 'fachadas', 'product'),
+      (5, 'Acrílico', 'acrilico', 'product'),
+      (6, 'PDV', 'pdv', 'product'),
+      (7, 'Acabamentos', 'acabamentos', 'finish'),
+      (8, 'Serviços/Instalação', 'servicos-instalacao', 'service')`),
+    db.prepare(`INSERT OR IGNORE INTO clients (id, name, company_name, whatsapp) VALUES
+      (1, 'Mariana Silva', 'Café Aroma & Grão', '(11) 99123-4567'),
+      (2, 'Carlos Eduardo', 'Academia Força Total', '(11) 99234-5678')`),
+    db.prepare(`INSERT OR IGNORE INTO products (id, name, sku, item_type, primary_category_id, category_ids, status, cost_price, sale_price, markup_percent, sell_by_measure, is_finish, has_variations, unit_label) VALUES
+      (1, 'Lona Front 440g', 'LONA-440', 'product', 1, '[1]', 'active', 35, 70, 100, 1, 0, 0, 'm²'),
+      (2, 'Adesivo Vinil Brilho/Fosco', 'ADV-BF', 'product', 2, '[2,1]', 'active', 28, 65, 132.14, 1, 0, 0, 'm²'),
+      (3, 'Adesivo Perfurado', 'ADV-PERF', 'product', 2, '[2,1]', 'active', 32, 75, 134.38, 1, 0, 0, 'm²'),
+      (4, 'Adesivo de Recorte', 'ADV-REC', 'product', 3, '[3,2]', 'active', 30, 80, 166.67, 1, 0, 1, 'm²'),
+      (5, 'Chapa de Acrílico', 'ACR-CHP', 'product', 5, '[5]', 'active', 180, 380, 111.11, 1, 0, 1, 'm²'),
+      (6, 'Ilhós Metálico', 'ACAB-ILHOS', 'product', 7, '[7]', 'active', 0.4, 1.5, 275, 0, 1, 0, 'un'),
+      (7, 'Bastão de Madeira com Ponteira', 'ACAB-BASTAO', 'product', 7, '[7]', 'active', 4.5, 12, 166.67, 0, 1, 0, 'un'),
+      (8, 'Cordinha de Nylon', 'ACAB-CORDA', 'product', 7, '[7]', 'active', 0.8, 3, 275, 0, 1, 0, 'm'),
+      (9, 'Laminação Protetora', 'ACAB-LAM', 'product', 7, '[7]', 'active', 12, 30, 150, 0, 1, 0, 'm²'),
+      (10, 'Recorte Eletrônico Especial', 'ACAB-REC', 'product', 7, '[7]', 'active', 5, 18, 260, 0, 1, 0, 'un'),
+      (11, 'Fita Dupla Face VHB', 'ACAB-VHB', 'product', 7, '[7]', 'active', 4, 12, 200, 0, 1, 0, 'm'),
+      (12, 'Display de Balcão PDV em Acrílico', 'PDV-DISP', 'product', 6, '[6,5]', 'active', 45, 110, 144.44, 0, 0, 0, 'un'),
+      (13, 'Placa de Fachada em ACM', 'FAC-ACM', 'product', 4, '[4]', 'active', 240, 560, 133.33, 0, 0, 0, 'un'),
+      (14, 'Serviço de Criação de Arte', 'SRV-ARTE', 'service', 8, '[8]', 'active', 40, 120, 200, 0, 0, 0, 'serv'),
+      (15, 'Serviço de Aplicação/Instalação', 'SRV-INST', 'service', 8, '[8]', 'active', 80, 220, 175, 0, 0, 0, 'serv')`),
+    db.prepare(`INSERT OR IGNORE INTO product_variations (id, product_id, color, thickness, size, sku_suffix, cost_price, sale_price, stock_qty) VALUES
+      (1, 4, 'Preto', '', '', 'PRT', 30, 80, 0),
+      (2, 4, 'Branco', '', '', 'BRC', 30, 80, 0),
+      (3, 4, 'Vermelho', '', '', 'VRM', 32, 85, 0),
+      (4, 4, 'Dourado', '', '', 'DRD', 42, 110, 0),
+      (5, 5, 'Cristal', '2mm', '', 'CR-2', 160, 340, 0),
+      (6, 5, 'Cristal', '3mm', '', 'CR-3', 210, 440, 0),
+      (7, 5, 'Cristal', '5mm', '', 'CR-5', 320, 660, 0),
+      (8, 5, 'Branco', '3mm', '', 'BR-3', 220, 460, 0),
+      (9, 5, 'Preto', '3mm', '', 'PR-3', 220, 460, 0)`),
+    db.prepare(`INSERT OR IGNORE INTO product_components (id, parent_product_id, component_product_id, qty) VALUES
+      (1, 13, 2, 2.0),
+      (2, 13, 15, 1.0)`),
+  ]);
+
+  dbInitialized = true;
+}
+
 app.use('/api/*', cors());
+app.use('/api/*', async (c, next) => {
+  if (c.req.path !== '/api/health' && c.env.DB) {
+    await ensureDatabase(c.env.DB);
+  }
+  await next();
+});
+
+app.onError((err, c) => {
+  console.error('Worker API Error:', err);
+  return c.json({ error: err.message || 'Erro interno no servidor' }, 500);
+});
 
 // Health check
 app.get('/api/health', (c) => {
