@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ClipboardList, Eye, Printer, Calendar, Download } from 'lucide-react';
+import { ClipboardList, Printer, Calendar, Download } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDateBR, formatNumber } from '../lib/format';
 import { generateServiceOrderPDF } from '../lib/pdf';
@@ -95,7 +95,8 @@ export const ServiceOrdersPage: React.FC = () => {
           {filtered.map((os) => (
             <div
               key={os.id}
-              className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-4"
+              onClick={() => setSelectedOS(os)}
+              className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500/50 transition-colors cursor-pointer flex flex-col justify-between gap-4"
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -121,7 +122,10 @@ export const ServiceOrdersPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div
+                className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <select
                   value={os.status}
                   onChange={(e) => handleStatusChange(os.id, e.target.value as ServiceOrderStatus)}
@@ -140,13 +144,6 @@ export const ServiceOrdersPage: React.FC = () => {
                 >
                   <Download className="w-3.5 h-3.5" />
                   PDF
-                </button>
-                <button
-                  onClick={() => setSelectedOS(os)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  Ficha OS
                 </button>
               </div>
             </div>

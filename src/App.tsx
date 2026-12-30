@@ -83,6 +83,7 @@ export function App() {
             <DashboardPage
               onNewQuote={() => navigate('new-quote')}
               onEditQuote={handleEditQuote}
+              onOpenOS={() => navigate('service-orders')}
             />
           )}
           {route === 'new-quote' && (

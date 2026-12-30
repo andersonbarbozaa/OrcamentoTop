@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Search, Edit3, Trash2, Phone, Building2, MapPin } from 'lucide-react';
+import { Plus, Search, Trash2, Phone, Building2, MapPin } from 'lucide-react';
 import { api } from '../lib/api';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
@@ -22,7 +22,11 @@ export const ClientsPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [form, setForm] = useState<Partial<Client>>(emptyClient);
+  const [initialForm, setInitialForm] = useState<Partial<Client>>(emptyClient);
+
+  const isDirty = JSON.stringify(form) !== JSON.stringify(initialForm);
 
   const load = async (q = '') => {
     setLoading(true);
@@ -41,17 +45,40 @@ export const ClientsPage: React.FC = () => {
   }, []);
 
   const handleOpenNew = () => {
-    setForm(emptyClient);
+    const fresh = { ...emptyClient };
+    setForm(fresh);
+    setInitialForm(fresh);
+    setConfirmDiscardOpen(false);
     setModalOpen(true);
   };
 
-  const handleEdit = (client: Client) => {
-    setForm(client);
+  const handleOpenClient = (client: Client) => {
+    const snapshot = { ...client };
+    setForm(snapshot);
+    setInitialForm(snapshot);
+    setConfirmDiscardOpen(false);
     setModalOpen(true);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRequestClose = () => {
+    if (isDirty) {
+      setConfirmDiscardOpen(true);
+    } else {
+      setModalOpen(false);
+    }
+  };
+
+  const handleDiscardChanges = () => {
+    setConfirmDiscardOpen(false);
+    setModalOpen(false);
+  };
+
+  const saveClient = async () => {
+    if (!form.name?.trim()) {
+      showToast('Informe o nome do cliente.', 'error');
+      setConfirmDiscardOpen(false);
+      return;
+    }
     try {
       if (form.id) {
         await api.updateClient(form.id, form);
@@ -60,6 +87,7 @@ export const ClientsPage: React.FC = () => {
         await api.createClient(form);
         showToast('Cliente cadastrado!');
       }
+      setConfirmDiscardOpen(false);
       setModalOpen(false);
       load(search);
     } catch (err: unknown) {
@@ -67,11 +95,18 @@ export const ClientsPage: React.FC = () => {
     }
   };
 
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await saveClient();
+  };
+
   const handleDelete = async (id: number) => {
     if (!confirm('Deseja excluir este cliente?')) return;
     try {
       await api.deleteClient(id);
       showToast('Cliente excluído!');
+      setConfirmDiscardOpen(false);
+      setModalOpen(false);
       load(search);
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Erro ao excluir', 'error');
@@ -117,35 +152,20 @@ export const ClientsPage: React.FC = () => {
           {clients.map((c) => (
             <div
               key={c.id}
-              className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3"
+              onClick={() => handleOpenClient(c)}
+              className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500/50 transition-colors cursor-pointer flex flex-col justify-between gap-3"
             >
               <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-semibold text-slate-900 dark:text-white text-sm">
-                      {c.name}
-                    </h3>
-                    {c.company_name && (
-                      <div className="flex items-center gap-1.5 text-xs text-indigo-500 dark:text-indigo-400 mt-0.5">
-                        <Building2 className="w-3.5 h-3.5" />
-                        <span>{c.company_name}</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleEdit(c)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(c.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                <div>
+                  <h3 className="font-semibold text-slate-900 dark:text-white text-sm">
+                    {c.name}
+                  </h3>
+                  {c.company_name && (
+                    <div className="flex items-center gap-1.5 text-xs text-indigo-500 dark:text-indigo-400 mt-0.5">
+                      <Building2 className="w-3.5 h-3.5" />
+                      <span>{c.company_name}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-3 space-y-1 text-xs text-slate-500 dark:text-slate-400">
@@ -175,8 +195,8 @@ export const ClientsPage: React.FC = () => {
 
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={form.id ? 'Editar Cliente' : 'Novo Cliente'}
+        onClose={handleRequestClose}
+        title={form.id ? 'Detalhes do Cliente' : 'Novo Cliente'}
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -268,22 +288,73 @@ export const ClientsPage: React.FC = () => {
             />
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <div>
+              {form.id && (
+                <button
+                  type="button"
+                  onClick={() => form.id && handleDelete(form.id)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium text-rose-500 hover:bg-rose-500/10 border border-rose-500/20"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Excluir
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleRequestClose}
+                className="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Cancelar alterações
+              </button>
+              <button
+                type="button"
+                onClick={handleRequestClose}
+                className="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Fechar
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white"
+              >
+                Salvar
+              </button>
+            </div>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={confirmDiscardOpen}
+        onClose={() => setConfirmDiscardOpen(false)}
+        title="Alterações não salvas"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Você fez alterações nos dados deste cliente que ainda não foram salvas. Deseja salvar o
+            que foi feito ou descartar?
+          </p>
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setModalOpen(false)}
-              className="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              onClick={handleDiscardChanges}
+              className="px-4 py-2 rounded-xl text-sm font-medium text-rose-500 hover:bg-rose-500/10 border border-rose-500/20"
             >
-              Cancelar
+              Descartar
             </button>
             <button
-              type="submit"
+              type="button"
+              onClick={saveClient}
               className="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white"
             >
-              Salvar Cliente
+              Salvar
             </button>
           </div>
-        </form>
+        </div>
       </Modal>
     </div>
   );

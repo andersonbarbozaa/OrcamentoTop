@@ -15,21 +15,28 @@ import { api } from '../lib/api';
 import { formatBRL, formatDateBR, formatNumber } from '../lib/format';
 import { generateQuotePDF } from '../lib/pdf';
 import { StatusBadge } from '../components/StatusBadge';
+import { QuotePreviewModal } from '../components/QuotePreviewModal';
 import { useToast } from '../components/Toast';
 import type { CompanySettings, DashboardStats, Quote } from '../shared/types';
 
 interface DashboardPageProps {
   onNewQuote: () => void;
   onEditQuote: (id: number) => void;
+  onOpenOS?: () => void;
 }
 
-export const DashboardPage: React.FC<DashboardPageProps> = ({ onNewQuote, onEditQuote }) => {
+export const DashboardPage: React.FC<DashboardPageProps> = ({
+  onNewQuote,
+  onEditQuote,
+  onOpenOS,
+}) => {
   const { showToast } = useToast();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [company, setCompany] = useState<CompanySettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('Todos');
   const [search, setSearch] = useState('');
+  const [previewQuote, setPreviewQuote] = useState<Quote | null>(null);
 
   useEffect(() => {
     Promise.all([api.getDashboard(), api.getCompany()])
@@ -50,6 +57,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNewQuote, onEdit
       }
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Erro ao gerar PDF', 'error');
+    }
+  };
+
+  const handleOpenPreview = async (quoteId: number) => {
+    try {
+      const fullQuote = await api.getQuote(quoteId);
+      setPreviewQuote(fullQuote);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Erro ao carregar orçamento', 'error');
+    }
+  };
+
+  const handleCreateOS = async (quoteId: number) => {
+    try {
+      const os = await api.createServiceOrder(quoteId);
+      showToast(`Ordem de Serviço ${os.os_code} gerada!`);
+      setPreviewQuote(null);
+      onOpenOS?.();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Erro ao gerar OS', 'error');
     }
   };
 
@@ -167,7 +194,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNewQuote, onEdit
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-            Últimos Orçamentos
+            Últimos Lançamentos
           </h2>
           <div className="flex items-center gap-2.5">
             <div className="relative">
@@ -219,7 +246,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNewQuote, onEdit
                 filteredQuotes.map((q) => (
                   <tr
                     key={q.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                    onClick={() => q.id && handleOpenPreview(q.id)}
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
                   >
                     <td className="px-4 py-3 font-semibold text-indigo-600 dark:text-indigo-400">
                       {q.code}
@@ -239,7 +267,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNewQuote, onEdit
                     <td className="px-4 py-3 text-right font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
                       {formatBRL(q.total_profit)}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td
+                      className="px-4 py-3 text-right"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <div className="inline-flex items-center gap-1">
                         <button
                           onClick={() => q.id && onEditQuote(q.id)}
@@ -264,6 +295,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNewQuote, onEdit
           </table>
         </div>
       </div>
+
+      <QuotePreviewModal
+        quote={previewQuote}
+        company={company}
+        onClose={() => setPreviewQuote(null)}
+        onEdit={onEditQuote}
+        onCreateOS={onOpenOS ? handleCreateOS : undefined}
+      />
     </div>
   );
 };

@@ -57,6 +57,7 @@ export const ProductsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [previewProduct, setPreviewProduct] = useState<Product | null>(null);
   const [form, setForm] = useState<Partial<Product>>(emptyProduct());
   const [useFichaTecnica, setUseFichaTecnica] = useState(false);
 
@@ -355,7 +356,11 @@ export const ProductsPage: React.FC = () => {
                 {filtered.map((p) => {
                   const profit = p.sale_price - p.cost_price;
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <tr
+                      key={p.id}
+                      onClick={() => setPreviewProduct(p)}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                    >
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0">
@@ -420,7 +425,7 @@ export const ProductsPage: React.FC = () => {
                       <td className="px-4 py-3 text-right tabular-nums text-emerald-500 font-medium">
                         {formatBRL(profit)}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="inline-flex items-center gap-1">
                           <button
                             onClick={() => openEdit(p)}
@@ -848,6 +853,19 @@ export const ProductsPage: React.FC = () => {
             </div>
           )}
 
+          <div>
+            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              Descritivo / Observações
+            </label>
+            <textarea
+              rows={3}
+              value={form.notes || ''}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              placeholder="Detalhes técnicos, especificações, materiais inclusos..."
+              className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+            />
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -864,6 +882,205 @@ export const ProductsPage: React.FC = () => {
             </button>
           </div>
         </form>
+      </Modal>
+      {/* Product Detail Preview Modal */}
+      <Modal
+        open={Boolean(previewProduct)}
+        onClose={() => setPreviewProduct(null)}
+        title={previewProduct ? previewProduct.name : ''}
+        subtitle={
+          previewProduct
+            ? `${previewProduct.item_type === 'service' ? 'Serviço' : 'Produto'} • SKU: ${
+                previewProduct.sku || 'Sem SKU'
+              } • Unidade: ${previewProduct.unit_label}`
+            : ''
+        }
+        maxWidth="max-w-3xl"
+      >
+        {previewProduct && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row gap-4">
+              <div className="w-24 h-24 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0">
+                {previewProduct.image_url ? (
+                  <img
+                    src={previewProduct.image_url}
+                    alt={previewProduct.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <Package className="w-8 h-8 text-slate-400" />
+                )}
+              </div>
+              <div className="flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                      previewProduct.status === 'active'
+                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20'
+                        : 'bg-slate-500/15 text-slate-400 border border-slate-500/20'
+                    }`}
+                  >
+                    {previewProduct.status === 'active' ? 'Ativo' : 'Inativo'}
+                  </span>
+                  {previewProduct.primary_category_name && (
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                      {previewProduct.primary_category_name}
+                    </span>
+                  )}
+                  {previewProduct.sell_by_measure && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs bg-cyan-500/15 text-cyan-400 border border-cyan-500/20">
+                      <Ruler className="w-3 h-3" /> Por m²
+                    </span>
+                  )}
+                  {previewProduct.is_finish && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs bg-amber-500/15 text-amber-400 border border-amber-500/20">
+                      <Sparkles className="w-3 h-3" /> Acabamento
+                    </span>
+                  )}
+                  {previewProduct.has_variations && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs bg-purple-500/15 text-purple-400 border border-purple-500/20">
+                      <Grid3X3 className="w-3 h-3" /> {previewProduct.variations?.length || 0} var.
+                    </span>
+                  )}
+                  {(previewProduct.components?.length || 0) > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs bg-indigo-500/15 text-indigo-400 border border-indigo-500/20">
+                      <Layers className="w-3 h-3" /> Ficha Técnica
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+                    <div className="text-[11px] text-slate-400">Custo</div>
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
+                      {formatBRL(previewProduct.cost_price)}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+                    <div className="text-[11px] text-slate-400">Markup</div>
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
+                      {formatNumber(previewProduct.markup_percent, 1)}%
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+                    <div className="text-[11px] text-slate-400">Preço de Venda</div>
+                    <div className="text-sm font-bold text-indigo-500 dark:text-indigo-400 tabular-nums">
+                      {formatBRL(previewProduct.sale_price)}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+                    <div className="text-[11px] text-slate-400">Lucro Unit.</div>
+                    <div className="text-sm font-semibold text-emerald-500 tabular-nums">
+                      {formatBRL(previewProduct.sale_price - previewProduct.cost_price)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                Descritivo / Observações
+              </div>
+              <p className="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
+                {previewProduct.notes?.trim()
+                  ? previewProduct.notes
+                  : 'Nenhum descritivo ou observação cadastrada para este item.'}
+              </p>
+            </div>
+
+            {previewProduct.has_variations &&
+              previewProduct.variations &&
+              previewProduct.variations.length > 0 && (
+                <div className="p-3.5 rounded-xl border border-purple-500/30 bg-purple-500/5 space-y-2">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-purple-400">
+                    Grade de Variações ({previewProduct.variations.length})
+                  </div>
+                  <div className="space-y-1.5">
+                    {previewProduct.variations.map((v, idx) => (
+                      <div
+                        key={idx}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-xs"
+                      >
+                        <div className="font-medium text-slate-900 dark:text-slate-100">
+                          {[v.color, v.thickness, v.size].filter(Boolean).join(' • ') ||
+                            `Variação ${idx + 1}`}
+                        </div>
+                        <div className="flex items-center gap-3 tabular-nums text-slate-500 dark:text-slate-400">
+                          <span>
+                            Custo:{' '}
+                            <strong className="text-slate-700 dark:text-slate-200">
+                              {formatBRL(v.cost_price ?? previewProduct.cost_price)}
+                            </strong>
+                          </span>
+                          <span>
+                            Venda:{' '}
+                            <strong className="text-indigo-500 dark:text-indigo-400">
+                              {formatBRL(v.sale_price ?? previewProduct.sale_price)}
+                            </strong>
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            {previewProduct.components && previewProduct.components.length > 0 && (
+              <div className="p-3.5 rounded-xl border border-indigo-500/30 bg-indigo-500/5 space-y-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-indigo-400">
+                  Ficha Técnica / Composição ({previewProduct.components.length})
+                </div>
+                <div className="space-y-1.5">
+                  {previewProduct.components.map((comp, idx) => {
+                    const target = products.find((item) => item.id === comp.component_product_id);
+                    const compName = comp.component_name || target?.name || `Item #${comp.component_product_id}`;
+                    const unitCost = comp.component_cost_price ?? target?.cost_price ?? 0;
+                    const unitSale = comp.component_sale_price ?? target?.sale_price ?? 0;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-xs"
+                      >
+                        <div className="font-medium text-slate-900 dark:text-slate-100">
+                          {comp.qty}× {compName}
+                        </div>
+                        <div className="flex items-center gap-3 tabular-nums text-slate-500 dark:text-slate-400">
+                          <span>Custo: {formatBRL(unitCost * comp.qty)}</span>
+                          <span className="text-indigo-500 dark:text-indigo-400 font-semibold">
+                            Venda: {formatBRL(unitSale * comp.qty)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPreviewProduct(null)}
+                className="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Fechar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const item = previewProduct;
+                  setPreviewProduct(null);
+                  openEdit(item);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white"
+              >
+                <Edit3 className="w-4 h-4" />
+                Editar Item
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );
