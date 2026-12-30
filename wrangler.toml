@@ -11,7 +11,7 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "orcamentotop-db"
-database_id = "local-dev-db"
+database_id = "e08beea0-fe05-4394-81e7-d7c1eeca1aee"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
