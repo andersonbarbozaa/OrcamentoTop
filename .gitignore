@@ -1,0 +1,24 @@
+# Dependências (evita binários > 100MB como @cloudflare/workerd)
+node_modules/
+**/node_modules/
+
+# Builds e caches
+dist/
+build/
+.vite/
+.wrangler/
+.mf/
+
+# Variáveis de ambiente e bancos locais
+.env
+.env.*
+.dev.vars
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Binários e arquivos de sistema
+*.exe
+*.log
+.DS_Store
+Thumbs.db

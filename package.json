@@ -1,0 +1,37 @@
+{
+  "name": "orcamentotop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n WEB,API -c cyan,magenta \"npm run dev:frontend\" \"npm run dev:worker\"",
+    "dev:frontend": "vite",
+    "dev:worker": "wrangler dev --local --persist-to .wrangler/state --port 8787",
+    "build": "vite build",
+    "preview": "vite preview",
+    "db:migrate:local": "wrangler d1 migrations apply orcamentotop-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply orcamentotop-db --remote",
+    "deploy": "npm run build && wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "hono": "^4.7.10",
+    "jspdf": "^2.5.2",
+    "jspdf-autotable": "^3.8.4",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250408.0",
+    "@tailwindcss/vite": "^4.0.9",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "tailwindcss": "^4.0.9",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "wrangler": "^4.10.0"
+  }
+}

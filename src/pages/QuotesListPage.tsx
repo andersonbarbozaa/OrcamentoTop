@@ -1,0 +1,256 @@
+import React, { useEffect, useState } from 'react';
+import { Plus, Search, Edit3, Download, Trash2, ClipboardCheck, Copy } from 'lucide-react';
+import { api } from '../lib/api';
+import { formatBRL, formatDateBR, generateWhatsAppSummary } from '../lib/format';
+import { generateQuotePDF } from '../lib/pdf';
+import { StatusBadge } from '../components/StatusBadge';
+import { useToast } from '../components/Toast';
+import type { CompanySettings, Quote, QuoteStatus } from '../shared/types';
+
+interface QuotesListPageProps {
+  onNewQuote: () => void;
+  onEditQuote: (id: number) => void;
+  onOpenOS: () => void;
+}
+
+export const QuotesListPage: React.FC<QuotesListPageProps> = ({
+  onNewQuote,
+  onEditQuote,
+  onOpenOS,
+}) => {
+  const { showToast } = useToast();
+  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [company, setCompany] = useState<CompanySettings | null>(null);
+  const [statusFilter, setStatusFilter] = useState('Todos');
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [qList, comp] = await Promise.all([
+        api.getQuotes(statusFilter, search),
+        api.getCompany(),
+      ]);
+      setQuotes(qList);
+      setCompany(comp);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Erro ao carregar orçamentos', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, [statusFilter]);
+
+  const handleStatusChange = async (id: number, status: QuoteStatus) => {
+    try {
+      await api.updateQuoteStatus(id, status);
+      showToast('Status atualizado!');
+      load();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Erro ao atualizar status', 'error');
+    }
+  };
+
+  const handlePdf = async (id: number) => {
+    try {
+      const full = await api.getQuote(id);
+      if (company) {
+        await generateQuotePDF(full, company);
+        showToast('PDF baixado!');
+      }
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Erro ao gerar PDF', 'error');
+    }
+  };
+
+  const handleCopyWhatsApp = async (id: number) => {
+    try {
+      const full = await api.getQuote(id);
+      if (company) {
+        const text = generateWhatsAppSummary(full, company);
+        await navigator.clipboard.writeText(text);
+        showToast('Resumo copiado para o WhatsApp!');
+      }
+    } catch {
+      showToast('Erro ao copiar texto', 'error');
+    }
+  };
+
+  const handleCreateOS = async (id: number) => {
+    try {
+      const os = await api.createServiceOrder(id);
+      showToast(`Ordem de Serviço ${os.os_code} gerada!`);
+      onOpenOS();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Erro ao gerar OS', 'error');
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!confirm('Deseja excluir este orçamento?')) return;
+    try {
+      await api.deleteQuote(id);
+      showToast('Orçamento excluído!');
+      load();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Erro ao excluir', 'error');
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Orçamentos</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Gerencie propostas, status, PDFs e gere Ordens de Serviço
+          </p>
+        </div>
+        <button
+          onClick={onNewQuote}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20"
+        >
+          <Plus className="w-4 h-4" />
+          Novo Orçamento
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && load()}
+            placeholder="Buscar por código ou cliente..."
+            className="w-full pl-10 pr-4 py-2 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100"
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100"
+        >
+          <option value="Todos">Todos os status</option>
+          <option value="Rascunho">Rascunho</option>
+          <option value="Enviado">Enviado</option>
+          <option value="Aprovado">Aprovado</option>
+          <option value="Em Produção">Em Produção</option>
+          <option value="Recusado">Recusado</option>
+        </select>
+      </div>
+
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 dark:text-slate-400 uppercase">
+              <tr>
+                <th className="px-4 py-3 font-medium">Código</th>
+                <th className="px-4 py-3 font-medium">Cliente</th>
+                <th className="px-4 py-3 font-medium">Emissão / Validade</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium text-right">Total</th>
+                <th className="px-4 py-3 font-medium text-right">Lucro</th>
+                <th className="px-4 py-3 font-medium text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400 text-xs">
+                    Carregando orçamentos...
+                  </td>
+                </tr>
+              ) : quotes.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400 text-xs">
+                    Nenhum orçamento encontrado.
+                  </td>
+                </tr>
+              ) : (
+                quotes.map((q) => (
+                  <tr key={q.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <td className="px-4 py-3 font-semibold text-indigo-500 dark:text-indigo-400">
+                      {q.code}
+                    </td>
+                    <td className="px-4 py-3 text-slate-900 dark:text-white">
+                      {q.client_name_snapshot || 'Cliente Avulso'}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+                      {formatDateBR(q.quote_date)} → {formatDateBR(q.valid_until)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <select
+                        value={q.status}
+                        onChange={(e) =>
+                          q.id && handleStatusChange(q.id, e.target.value as QuoteStatus)
+                        }
+                        className="text-xs rounded-full px-2 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                      >
+                        <option value="Rascunho">Rascunho</option>
+                        <option value="Enviado">Enviado</option>
+                        <option value="Aprovado">Aprovado</option>
+                        <option value="Em Produção">Em Produção</option>
+                        <option value="Recusado">Recusado</option>
+                      </select>
+                    </td>
+                    <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900 dark:text-white">
+                      {formatBRL(q.total_price)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-medium tabular-nums text-emerald-500">
+                      {formatBRL(q.total_profit)}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => q.id && onEditQuote(q.id)}
+                          title="Editar"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => q.id && handlePdf(q.id)}
+                          title="Baixar PDF A4"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Download className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => q.id && handleCopyWhatsApp(q.id)}
+                          title="Copiar para WhatsApp"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Copy className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => q.id && handleCreateOS(q.id)}
+                          title="Gerar Ordem de Serviço"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <ClipboardCheck className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => q.id && handleDelete(q.id)}
+                          title="Excluir"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
